@@ -1,13 +1,14 @@
 import axios from 'axios'
 import { auth } from '../stores/auth'
 
-// Shared axios instance for the whole app — one place for the base URL (DRY) and
-// for attaching the auth token / handling expired sessions.
+// One axios instance that the whole app shares. The API address is written here
+// once, so if the backend ever moves there is only one line to change.
 const http = axios.create({
   baseURL: 'http://localhost:3000/api',
 })
 
-// Attach the JWT to every request while logged in.
+// An interceptor runs on every request. This one adds the login token to the
+// headers, which saves doing it by hand in every single API call.
 http.interceptors.request.use((config) => {
   if (auth.token) {
     config.headers.Authorization = `Bearer ${auth.token}`
@@ -15,9 +16,10 @@ http.interceptors.request.use((config) => {
   return config
 })
 
-// If a request comes back 401 while we thought we were logged in, the token is
-// invalid/expired → clear it and send the user to the login page. (We hard-redirect
-// with window.location to avoid a router↔api import cycle.)
+// This runs on every response. A 401 while we thought we were logged in means the
+// token has expired, so the app logs out and goes back to the login page.
+// It uses window.location instead of the router because importing the router here
+// would create a loop (router imports the store, the store is used by this file).
 http.interceptors.response.use(
   (res) => res,
   (err) => {
@@ -27,7 +29,7 @@ http.interceptors.response.use(
         window.location.assign('/login')
       }
     }
-    return Promise.reject(err)
+    return Promise.reject(err) // still pass the error on so the page can show a message
   }
 )
 

@@ -1,35 +1,34 @@
-// Centralized async error handling for the API.
-// Goal: keep controllers focused on the happy path (no repetitive try/catch).
-// See ARCHITECTURE.md §4.3.
+// All of the API's error handling lives here, so the controllers can just deal
+// with the case where everything works and not repeat try/catch everywhere.
 
-// Wrap an async controller so any thrown/rejected error is forwarded to Express's
-// error-handling middleware via next(), instead of needing a try/catch in every controller.
+// Wraps an async controller. If it throws, the error is passed to next() and ends
+// up in errorHandler below, which saves writing try/catch in every controller.
 const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 
-// 404 handler — runs when no route matched the request.
+// Runs when the URL did not match any route, and turns that into a 404 error.
 const notFound = (req, res, next) => {
   res.status(404);
   next(new Error(`Route not found: ${req.method} ${req.originalUrl}`));
 };
 
-// Central error-handling middleware. Registered LAST in server.js (after the routes).
-// It decides the HTTP status code and returns one consistent JSON error shape.
-// NOTE: Express identifies this as an error handler by its 4 arguments — `next`
-// must stay in the signature even though it is unused.
-// eslint-disable-next-line no-unused-vars
+// The one error handler for the whole API. It is added last in server.js. It picks
+// the status code and always replies in the same shape, { message }, so the front
+// end only has to handle one format.
+// Express only treats a function as an error handler if it takes 4 arguments, so
+// next has to stay here even though it is not used.
 const errorHandler = (err, req, res, next) => {
-  // Start from any status a controller already set (e.g. 404), otherwise 500.
+  // If a controller already set a status (like 404) keep it, otherwise use 500.
   let status = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
 
-  // Map common Mongoose errors to the correct status code.
-  if (err.name === 'ValidationError') status = 400; // e.g. required field missing
-  if (err.name === 'CastError') status = 404; // malformed id → treat as not found
+  // Turn the common Mongoose errors into sensible status codes.
+  if (err.name === 'ValidationError') status = 400; // a required field was missing
+  if (err.name === 'CastError') status = 404; // the id was not a valid ObjectId
 
-  // Auth-related mappings.
+  // Errors that come from the login/register side.
   let message = err.message;
   if (err.code === 11000) {
-    // Duplicate unique key (e.g. username already registered).
+    // MongoDB's duplicate key error, which here means the username is taken.
     status = 400;
     message = 'Username already taken';
   }

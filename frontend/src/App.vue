@@ -1,6 +1,10 @@
 <template>
   <div>
-    <!-- Masthead: serif wordmark + quiet nav, shown on every page -->
+    <!--
+      The header sits outside router-view, so it stays put on every page while
+      only the middle of the screen changes. The menu shows different links
+      depending on whether anyone is logged in.
+    -->
     <header class="masthead">
       <div class="masthead__inner">
         <router-link :to="{ name: 'home' }" class="masthead__brand">Vocabulary</router-link>
@@ -19,7 +23,7 @@
             <router-link :to="{ name: 'register' }">Register</router-link>
           </template>
 
-          <!-- Light/dark theme toggle — a quiet nav action (no icon/emoji) -->
+          <!-- The button says the theme you will get, not the one you are on. -->
           <button
             type="button"
             class="masthead__theme"
@@ -32,7 +36,7 @@
       </div>
     </header>
 
-    <!-- The current routed page renders here -->
+    <!-- Whichever page the URL matches gets drawn in here. -->
     <main class="container">
       <router-view />
     </main>
@@ -43,15 +47,19 @@
 import { auth } from './stores/auth'
 import { theme } from './stores/theme'
 
-// App shell: the persistent masthead (auth-aware) + <router-view> for the active page.
+// The outer component that holds the header and the page underneath it.
 export default {
   name: 'App',
   data() {
-    return { auth, theme } // reactive stores — drive nav links + the light/dark toggle
+    // Returning the stores from data() makes them available to the template.
+    // They are already reactive, so the menu updates the moment you log in or out.
+    return { auth, theme }
   },
   methods: {
     logout() {
       auth.logout()
+      // Send them to the login page, otherwise they would be left sitting on a
+      // page they are no longer allowed to see.
       this.$router.push({ name: 'login' })
     },
   },

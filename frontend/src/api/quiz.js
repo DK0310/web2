@@ -1,18 +1,17 @@
 import http from './http'
 
-// Thin wrappers around the /api/quiz endpoints (Phase 6c), using the shared axios
-// instance (which attaches the auth token). Mirrors the style of api/words.js.
+// The quiz API calls, written the same way as words.js.
 export default {
-  // POST /quiz/results — { direction, answers: [{ wordId, correct }] }. Records the
-  // finished quiz and folds each answer into the words' accuracy counters.
+  // Sends a finished quiz as { direction, answers: [{ wordId, correct }] }.
+  // The server saves it and updates how well each word is known.
   submitResult(payload) {
     return http.post('/quiz/results', payload).then((res) => res.data)
   },
-  // GET /quiz/weak-words — the user's lowest-accuracy words (practice mode pool).
+  // The words the user gets wrong most, used by the weak words quiz mode.
   weakWords() {
     return http.get('/quiz/weak-words').then((res) => res.data)
   },
-  // GET /quiz/stats — quiz metrics for the Stats page (streak, average, daily goal…).
+  // The numbers for the quiz panel on the Stats page.
   stats() {
     return http.get('/quiz/stats').then((res) => res.data)
   },

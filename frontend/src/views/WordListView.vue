@@ -8,14 +8,14 @@
       <router-link class="btn" :to="{ name: 'word-add' }">Add a word</router-link>
     </header>
 
-    <!-- Filters: search (any language) + category -->
+    <!-- Search, category and favourites. All three can be used at once. -->
     <div class="controls">
       <input
         v-model="search"
         @input="onSearchInput"
         type="search"
         class="field field--search"
-        placeholder="Search in English, French or German…"
+        placeholder="Search in English, French or Japanese…"
       />
       <select v-model="category" @change="fetchWords" class="field field--filter">
         <option value="">All categories</option>
@@ -32,7 +32,10 @@
       </button>
     </div>
 
-    <!-- Loading / error / empty states before showing the ledger -->
+    <!--
+      Three things can happen before there is a table to show: still loading, the
+      request failed, or there is simply nothing there. v-if / v-else-if picks one.
+    -->
     <p v-if="loading" class="muted state">Loading…</p>
     <p v-else-if="error" class="error state">{{ error }}</p>
     <p v-else-if="words.length === 0" class="empty state">
@@ -70,7 +73,7 @@
           <tr v-for="word in sortedWords" :key="word._id" class="entry">
             <td class="entry__head">{{ word.english }}</td>
             <td class="entry__tr" data-label="French">{{ word.french }}</td>
-            <td class="entry__tr" data-label="German">{{ word.german }}</td>
+            <td class="entry__tr" data-label="Japanese">{{ word.japanese }}</td>
             <td class="entry__cat" data-label="Category">{{ word.category }}</td>
             <td class="entry__actions">
               <button
@@ -106,18 +109,18 @@ export default {
       loading: true,
       error: '',
       search: '',
-      category: '', // selected category filter ('' = all)
-      favoritesOnly: false, // show only starred words (?favorite=true)
-      categories: [], // list of category options for the dropdown
-      searchTimer: null, // debounce handle for the search box
-      // Sort state — which column and direction (1 asc, -1 desc).
+      category: '', // an empty string means every category
+      favoritesOnly: false, // only show starred words
+      categories: [], // what goes in the dropdown
+      searchTimer: null, // used to hold back the search while typing, see below
+      // Which column is sorted, and which way round. 1 is A to Z, -1 is Z to A.
       sortKey: '',
       sortDir: 1,
-      // Columns that can be sorted (label + the word field to sort on).
+      // The sortable columns. key is the field on the word, label is the heading.
       columns: [
         { key: 'english', label: 'English' },
         { key: 'french', label: 'French' },
-        { key: 'german', label: 'German' },
+        { key: 'japanese', label: 'Japanese' },
         { key: 'category', label: 'Category' },
       ],
     }
@@ -126,8 +129,9 @@ export default {
     isFiltered() {
       return Boolean(this.search || this.category || this.favoritesOnly)
     },
-    // A sorted copy of the words for display. Sorting is client-side so it's instant
-    // and doesn't need a round-trip to the server.
+    // Sorting happens here in the browser rather than on the server, because the
+    // words are already loaded and this way it is instant with no extra request.
+    // It sorts a copy, since sort() would otherwise reorder the original array.
     sortedWords() {
       if (!this.sortKey) return this.words
       return [...this.words].sort((a, b) => {
@@ -137,7 +141,7 @@ export default {
       })
     },
   },
-  // Load the words + the category list as soon as the page opens.
+  // Fetch the words and the category list as soon as the page appears.
   mounted() {
     this.fetchCategories()
     this.fetchWords()
@@ -147,8 +151,9 @@ export default {
       this.loading = true
       this.error = ''
       try {
-        // Build the query from the active filters. The backend matches ?search=
-        // against english/french/german and ?category= exactly.
+        // Only the filters that are actually set get added to the URL. The
+        // filtering itself is done by MongoDB, not by the browser, so a long word
+        // list does not have to be downloaded just to hide most of it.
         const params = {}
         if (this.search) params.search = this.search
         if (this.category) params.category = this.category
@@ -160,33 +165,38 @@ export default {
         this.loading = false
       }
     },
-    // Populate the category dropdown from the stats endpoint (all categories, unfiltered).
+    // The dropdown is built from the stats endpoint, which already knows every
+    // category the user has. That avoids a second list of categories going stale.
     async fetchCategories() {
       try {
         const stats = await api.stats()
         this.categories = stats.byCategory.map((c) => c._id).filter(Boolean).sort()
       } catch (err) {
-        // Non-fatal: if this fails the dropdown just shows "All categories".
+        // Not worth an error message. The dropdown just says "All categories"
+        // and the rest of the page still works.
         this.categories = []
       }
     },
-    // Debounce typing so we re-query ~300ms after the user stops, not every keystroke.
+    // Without this, every single letter typed would fire off a request. The timer
+    // is reset on each keystroke, so it only searches once typing stops for 300ms.
     onSearchInput() {
       clearTimeout(this.searchTimer)
       this.searchTimer = setTimeout(() => this.fetchWords(), 300)
     },
-    // Toggle the favorites-only filter and refetch (server-side ?favorite=true).
     toggleFavoritesOnly() {
       this.favoritesOnly = !this.favoritesOnly
       this.fetchWords()
     },
-    // Star / unstar a word (persists via PUT; updates the row in place).
+    // Stars or unstars a word and saves it straight away.
     async toggleStar(word) {
       const next = !word.favorite
       try {
         await api.toggleFavorite(word._id, next)
+        // Only change it on screen after the server has agreed, so the star can
+        // never show something that was not actually saved.
         word.favorite = next
-        // If we're filtered to favorites and just unstarred, drop it from the list.
+        // If the list is showing favourites only, a word that was just unstarred
+        // does not belong in it any more.
         if (this.favoritesOnly && !next) {
           this.words = this.words.filter((w) => w._id !== word._id)
         }
@@ -194,7 +204,8 @@ export default {
         alert('Could not update favorite. Please try again.')
       }
     },
-    // Click a header: same column → flip direction; new column → sort ascending.
+    // Clicking the same heading again reverses the order. Clicking a different one
+    // starts from A to Z.
     sortBy(key) {
       if (this.sortKey === key) {
         this.sortDir *= -1
@@ -203,16 +214,18 @@ export default {
         this.sortDir = 1
       }
     },
-    // Accessible sort state for the active column header.
+    // Tells screen readers how the table is sorted, since the little arrow is
+    // only visible to people who can see it.
     ariaSort(key) {
       if (this.sortKey !== key) return 'none'
       return this.sortDir === 1 ? 'ascending' : 'descending'
     },
     async remove(word) {
+      // Deleting cannot be undone, so ask first.
       if (!confirm(`Delete "${word.english}"?`)) return
       try {
         await api.remove(word._id)
-        // Drop it from the local list so the table updates without a refetch.
+        // Take it out of the local array instead of fetching the whole list again.
         this.words = this.words.filter((w) => w._id !== word._id)
       } catch (err) {
         alert('Delete failed. Please try again.')
@@ -270,7 +283,9 @@ export default {
   padding: 8px 0;
 }
 
-// --- Editorial ledger (replaces the boxed card table) ---
+// --- The table of words ---
+// Lets the table scroll sideways on a narrow screen rather than pushing the
+// whole page out of shape.
 .ledger-wrap {
   overflow-x: auto;
 }
@@ -279,7 +294,7 @@ export default {
   border-collapse: collapse;
 }
 
-// Column headers — quiet sans, a strong rule beneath, click/keyboard to sort.
+// Column headings. They can be clicked or tabbed to, so they need a focus style.
 .col {
   text-align: left;
   font-family: var(--font-sans);
@@ -306,7 +321,7 @@ export default {
     width: 1%;
   }
 }
-// Drawn sort caret (CSS triangle, not an icon/emoji).
+// The sort arrow. It is a CSS triangle made out of borders, so no image is needed.
 .caret {
   display: inline-block;
   width: 0;
@@ -324,7 +339,7 @@ export default {
   }
 }
 
-// Entry rows — hairline divider, serif headword, generous height.
+// One row per word, separated by a thin line rather than a full grid.
 .entry {
   transition: background var(--dur) var(--ease);
 
@@ -367,7 +382,8 @@ export default {
   }
 }
 
-// Star toggle — text label with a hollow/filled star mark (never colour-only).
+// The star button. It changes the word as well as the colour, so it still makes
+// sense to anyone who cannot tell the two colours apart.
 .star {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
@@ -379,7 +395,7 @@ export default {
   transition: color var(--dur) var(--ease);
 
   &::before {
-    content: '\2606'; // ☆ hollow star
+    content: '\2606'; // an empty star
     margin-right: 5px;
   }
   &.is-on {
@@ -387,7 +403,7 @@ export default {
     font-weight: 600;
   }
   &.is-on::before {
-    content: '\2605'; // ★ filled star
+    content: '\2605'; // a filled in star
   }
   &:hover {
     color: var(--accent);
@@ -398,6 +414,7 @@ export default {
   }
 }
 
+// Hides text from the screen but leaves it for screen readers.
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -406,7 +423,8 @@ export default {
   clip: rect(0 0 0 0);
 }
 
-// --- Mobile: collapse the ledger into stacked dictionary entries (no h-scroll) ---
+// On a phone a five column table is unreadable, so each row is turned into a
+// stacked block instead, with the field names written in front of the values.
 @media (max-width: 640px) {
   .controls {
     flex-direction: column;
@@ -423,14 +441,14 @@ export default {
     width: 100%;
   }
   .ledger thead {
-    display: none; // headers become redundant once each field is labelled inline
+    display: none; // not needed once every value has its own label
   }
 
   .entry {
     padding: 18px 0;
     border-bottom: 1px solid var(--rule);
     &:hover {
-      background: transparent; // no row-hover tint in the stacked layout
+      background: transparent; // there is no hovering on a touchscreen
     }
     td {
       border: none;
@@ -441,7 +459,8 @@ export default {
     font-size: var(--text-xl);
     margin-bottom: 6px;
   }
-  // Prefix each translation / category with its label (from the data-label attr).
+  // Puts the label in front of each value, taken from the data-label attribute
+  // on the cell in the template.
   .entry__tr[data-label]::before,
   .entry__cat[data-label]::before {
     content: attr(data-label);

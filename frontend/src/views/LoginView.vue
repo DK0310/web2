@@ -57,10 +57,13 @@ export default {
       this.error = ''
       try {
         const { token, user } = await authApi.login(this.form)
-        auth.setAuth(token, user)
-        // Go back to where the user was heading (guard adds ?redirect=), else the word list.
+        auth.setAuth(token, user) // saves the token, which logs the app in
+        // If the router sent them here from a page they wanted, go back to it.
+        // Otherwise just show the word list.
         this.$router.push(this.$route.query.redirect || { name: 'words' })
       } catch (err) {
+        // The API says "Invalid username or password" without saying which one,
+        // so nobody can use this page to find out which usernames exist.
         this.error = err.response?.data?.message || 'Could not log in.'
         this.saving = false
       }

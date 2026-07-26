@@ -28,9 +28,20 @@ test themselves with a quiz. Built for COMP1842 Web Programming 2, Part 2 (60%).
 | Web framework| Express                 | 4       | REST API (CommonJS) |
 | Front-end    | Vue                     | 3 (Options API) | UI |
 | Build tool   | Vite                    | latest  | Dev server + bundler |
-| Routing      | Vue Router              | 4       | Client-side pages |
+| Routing      | Vue Router              | 5       | Client-side pages |
 | HTTP client  | axios                   | latest  | Front-end → API calls |
 | Styling      | Sass (SCSS)             | —       | Scoped component styles |
+
+Supporting back-end libraries (all introduced by the auth booster, §12):
+
+| Library              | Role |
+|----------------------|------|
+| `jsonwebtoken`       | Signs / verifies the 7-day login token |
+| `bcryptjs`           | Hashes passwords before they are stored |
+| `express-validator`  | Edge validation + `trim` on request bodies |
+| `helmet`             | Secure HTTP response headers |
+| `express-rate-limit` | Per-IP throttle on the auth endpoints |
+| `cors`, `dotenv`     | Cross-origin access; `.env` config loading |
 
 ---
 
@@ -97,7 +108,7 @@ backend/
 ├── .env                      # secrets: MONGODB_URI, PORT  (git-ignored)
 ├── .env.example              # template committed to the repo
 ├── models/
-│   ├── Word.js               # schema: english, french, german, category, counters, favorite
+│   ├── Word.js               # schema: english, french, japanese, category, counters, favorite
 │   ├── User.js               # auth: username + bcrypt password
 │   └── QuizResult.js         # Phase 6c: one finished quiz per user
 ├── controllers/
@@ -108,10 +119,13 @@ backend/
 │   ├── words.js              # /api/words endpoints
 │   ├── auth.js               # /api/auth endpoints
 │   └── quiz.js               # Phase 6c: /api/quiz endpoints
+├── data/
+│   └── starterWords.js       # the 100-word starter set, shared by seed.js + register (DRY)
 └── middleware/
-    ├── errorHandler.js       # centralized error-handling middleware + async wrapper
+    ├── errorHandler.js       # async wrapper + 404 handler + central error middleware
     ├── auth.js               # `protect` JWT guard → req.user
-    └── validate.js           # express-validator result → 400
+    ├── validate.js           # express-validator result → 400
+    └── rateLimit.js          # `authLimiter` — per-IP throttle on login/register
 ```
 
 ### 4.3 Error handling
@@ -119,8 +133,9 @@ backend/
 Instead of repeating `try/catch` in every controller:
 
 - An **async wrapper** wraps each async controller and forwards thrown errors to `next()`.
+- A **`notFound` handler** catches requests that matched no route and turns them into a 404 error.
 - A single **error-handling middleware** (registered last in `server.js`) formats the response
-  and sets the status code.
+  and sets the status code. Every error leaves the API in one shape: `{ message }`.
 
 ```
 controller throws  →  asyncWrapper catches  →  next(err)  →  errorHandler middleware  →  JSON error
@@ -145,7 +160,7 @@ A single collection, `words`. Each document is one vocabulary entry.
 {
   english:  String,   // required — base language
   french:   String,   // required — language 2
-  german:   String,   // required — language 3  ← booster #3 (added field)
+  japanese: String,   // required — language 3, romaji  ← booster #3 (added field)
   category: String,   // optional, default "general"  (e.g. greetings, animals, food)
   owner:    ObjectId, // required — ref User; each word belongs to one user (per-user lists)
   timesSeen:    Number, // ← Phase 6c: times answered in a quiz (default 0)
@@ -166,7 +181,7 @@ A single collection, `words`. Each document is one vocabulary entry.
 // models/QuizResult.js  ← Phase 6c: one finished quiz per user
 {
   owner:     ObjectId, // required — ref User (per-user, scoped like Word.owner)
-  direction: String,   // 'en-fr' | 'en-de' (English → French / German)
+  direction: String,   // 'en-fr' | 'en-ja' (English → French / Japanese)
   score:     Number,   // number correct
   total:     Number,   // number of questions
   createdAt: Date,     // auto — the "when" used for streaks / daily goal
@@ -179,8 +194,11 @@ A single collection, `words`. Each document is one vocabulary entry.
   `favorite` powers starred words + the favorites filter/deck.
 
 - Validation lives at the schema layer (`required`, `trim`).
-- The **3rd language (`german`)** is the booster field, threaded end-to-end:
+- The **3rd language (`japanese`)** is the booster field, threaded end-to-end:
   model → controller → API → add form → edit form → list → quiz.
+  It holds **romaji** (Hepburn, long vowels spelled out: `kyuu`, `arigatou`) rather than kana
+  or kanji, so it is typeable on any keyboard and the `?search=` regex matches it exactly the
+  same way as the other two languages — no extra input method or collation needed.
 - `Word.owner` scopes all word queries to the logged-in user (see §12).
 
 ---
@@ -209,7 +227,7 @@ Base URL: `http://localhost:3000/api/words`
 **Conventions**
 - Correct HTTP verbs and status codes (`200`, `201`, `400` validation, `401` unauthenticated,
   `404` not found, `500`).
-- JSON in, JSON out.
+- JSON in, JSON out — every error, including an unmatched route, returns `{ message }`.
 - `stats/summary` is declared before `/:id` so "stats" isn't parsed as an id.
 
 **Authentication** — base `http://localhost:3000/api/auth`
@@ -231,9 +249,9 @@ Base URL: `http://localhost:3000/api/words`
 
 ```
 App.vue                       # shell: <nav> menu + <router-view/>
- ├── router/index.js          # named routes
+ ├── router/index.js          # named routes + the auth guard
  ├── views/  (routed pages)
- │    ├── HomeView.vue
+ │    ├── HomeView.vue        # landing page (the only page that works signed out)
  │    ├── WordListView.vue    # table, search/filter, edit + delete actions
  │    ├── AddWordView.vue     # create form
  │    ├── EditWordView.vue    # update form (loads by :id)
@@ -245,12 +263,21 @@ App.vue                       # shell: <nav> menu + <router-view/>
  ├── stores/ (reactive, no Pinia)
  │    ├── auth.js             # token + user
  │    └── theme.js            # ← Phase 6c: light/dark preference (data-theme on <html>)
+ ├── components/
+ │    └── WordForm.vue        # the shared Add/Edit field set (§7.1)
  ├── api/                     # http.js (shared axios) + words.js + auth.js + quiz.js
+ ├── assets/styles/main.scss  # global design tokens + shared base classes (§7.4)
  └── utils/
       └── speak.js            # ← Phase 6c: audio pronunciation (Web Speech API)
 ```
 
-- **Views vs components** — `views/` are routed pages; `components/` are reusable UI pieces.
+- **Views vs components** — `views/` are routed pages; `components/` holds reusable UI
+  pieces. The one shared component is **`components/WordForm.vue`**: the trilingual field set
+  used by both `AddWordView` and `EditWordView` (DRY). It follows **props-down / events-up** —
+  the parent passes `initial`/`saving`/`error`/`submitLabel` down and receives a `submit`
+  event carrying the fields; the view owns the API call. It declares `emits: ['submit']` —
+  without that, Vue also binds the parent's handler as a *native* listener on the root
+  `<form>`, so every save fired twice (once with a DOM Event → a spurious 400).
 - **Options API** throughout (`data()`, `methods`, `computed`, lifecycle hooks) — matches the labs
   and is easy to narrate.
 
@@ -264,22 +291,34 @@ Child → parent  =  $emit events (up)
 ```
 
 - **State:** simple per-view local state (`data()`), no Pinia. Each page fetches what it needs.
-  The quiz's score history is the one persisted piece — saved to `localStorage` (booster #4),
-  not the server, since it's a per-browser convenience rather than shared data.
-- **HTTP:** axios calls to `http://localhost:3000/api`. (A centralized `api/` module and a shared
-  `WordForm` component are easy DRY upgrades if desired — see §10.)
+  The only shared state is two small reactive stores — `stores/auth.js` (token + user) and
+  `stores/theme.js` (light/dark) — because both are read by the masthead *and* by pages.
+- **Persistence:** `localStorage` holds the auth token/user, the theme choice, and a mirror of
+  the quiz score history. Quiz results themselves are persisted **server-side** as `QuizResult`
+  documents (§13); the local copy is just an offline fallback for the Test page's own
+  "recent scores / personal best" panel.
+- **HTTP:** all calls go through `api/http.js` — one shared axios instance holding the base URL
+  `http://localhost:3000/api` plus the token and 401 interceptors (DRY). `api/words.js`,
+  `api/auth.js` and `api/quiz.js` are thin wrappers over it; views never call axios directly.
 
 ### 7.3 Routing
 
-| Path              | View            | Menu item |
-|-------------------|-----------------|-----------|
-| `/`               | HomeView        | Home |
-| `/words`          | WordListView    | Words |
-| `/words/add`      | AddWordView     | Add Word |
-| `/words/:id/edit` | EditWordView    | (from list) |
-| `/test`           | TestView        | Test |
-| `/flashcards`     | FlashcardView   | Flashcards (new, Phase 6c) |
-| `/stats`          | StatsView       | Stats (new) |
+All routes are **named**; guarded pages carry `meta.requiresAuth`, the auth pages `meta.guestOnly`.
+
+| Path              | Name          | View            | Menu item | Meta |
+|-------------------|---------------|-----------------|-----------|------|
+| `/`               | `home`        | HomeView        | (wordmark) | — (its buttons switch on `auth`) |
+| `/login`          | `login`       | LoginView       | Log in (signed out) | `guestOnly` |
+| `/register`       | `register`    | RegisterView    | Register (signed out) | `guestOnly` |
+| `/words`          | `words`       | WordListView    | Words | `requiresAuth` |
+| `/words/add`      | `word-add`    | AddWordView     | Add | `requiresAuth` |
+| `/words/:id/edit` | `word-edit`   | EditWordView    | (from list) | `requiresAuth` |
+| `/test`           | `test`        | TestView        | Test | `requiresAuth` |
+| `/flashcards`     | `flashcards`  | FlashcardView   | Flashcards (new, Phase 6c) | `requiresAuth` |
+| `/stats`          | `stats`       | StatsView       | Stats (new) | `requiresAuth` |
+
+The masthead is auth-aware: signed out it shows Log in / Register; signed in it shows the app
+links, the username, Log out, and the light/dark toggle.
 
 ### 7.4 Styling
 
@@ -301,10 +340,11 @@ Child → parent  =  $emit events (up)
 
 | Concern        | Approach |
 |----------------|----------|
-| Validation     | Mongoose schema (`required`, `trim`) on the server; basic form checks on the client |
-| Error handling | Central Express error middleware + async wrapper (back-end); user-facing messages (front-end) |
+| Validation     | Two layers on the server — `express-validator` rules at the route edge, then the Mongoose schema (`required`, `trim`); plus `required` form checks on the client |
+| Error handling | `notFound` + central Express error middleware + async wrapper (back-end); user-facing messages and loading/empty/error states in every view (front-end) |
+| Auth           | JWT `protect` guard on `/api/words` + `/api/quiz`; router `beforeEach` guard on the client (§12) |
 | CORS           | `cors` middleware enabled so the Vite dev server may call the API |
-| Config/secrets | `.env` via `dotenv`, git-ignored; `.env.example` template |
+| Config/secrets | `.env` via `dotenv`, git-ignored; `.env.example` template (`MONGODB_URI`, `PORT`, `JWT_SECRET`) |
 | Security notes | No secrets in code; input validated; Atlas network access + DB user (LO2 talking points) |
 
 ---
@@ -315,7 +355,7 @@ Child → parent  =  $emit events (up)
 |---|----------------------------------|----------------------------|
 | 1 | Implement the test page          | `TestView.vue` quiz |
 | 2 | Add a new menu item + page       | `StatsView.vue` + nav link + `/stats` route + `/stats/summary` API |
-| 3 | Add a 3rd language field         | `german` threaded model → API → forms → list → quiz |
+| 3 | Add a 3rd language field         | `japanese` (romaji) threaded model → API → forms → list → quiz |
 | 4 | Own extra functionality          | Search/filter + sort, score history, auth (§12), **Phase 6c** (§13): DB quiz analytics, weak-word practice, flashcards, audio, favorites, streaks, dark mode |
 
 ---
@@ -323,7 +363,9 @@ Child → parent  =  $emit events (up)
 ## 10. Design principles applied
 
 - **Separation of Concerns** — layers (routes/controllers/models) and views/components each do one job.
-- **DRY** — central error handling; (optional upgrades: shared form, central API module).
+- **DRY** — central error handling and one async wrapper; one shared axios instance behind the
+  `api/` wrappers; one starter word list shared by `seed.js` and `register`; one shared
+  `WordForm` component behind the Add/Edit pages.
 - **Single Responsibility** — controllers handle HTTP; models handle data.
 - **RESTful design** — predictable resources, verbs, and status codes.
 - **Config separated from code** — secrets in `.env`.
@@ -331,7 +373,10 @@ Child → parent  =  $emit events (up)
 
 ### Deliberate non-goals (kept simple on purpose)
 - No service layer (CRUD too thin to justify it).
-- No Pinia (per-view state is sufficient — including a small reactive auth store).
+- No Pinia (per-view state is sufficient — the only shared state is two small reactive stores,
+  `auth` and `theme`).
+- Only one shared component (`WordForm`) — the Add/Edit forms are the single piece of UI reused
+  across two pages (see §7.1); other views stay self-contained.
 - ~~No authentication~~ → **authentication added** (booster #4): JWT + bcrypt, per-user word lists.
   See §12.
 
@@ -340,6 +385,8 @@ These are intentional, documented trade-offs — good points to mention in the v
 ---
 
 ## 11. Run / dev workflow
+
+> Full step-by-step instructions and troubleshooting: [RUN.md](RUN.md).
 
 ```bash
 # Back-end
@@ -373,7 +420,9 @@ every request     →  Authorization: Bearer <token>  →  protect middleware  �
 - `models/User.js` — `username` (unique) + bcrypt-hashed `password` (`select:false`); `pre('save')`
   hashes, `comparePassword()` verifies.
 - `controllers/authController.js` — `register` / `login` (issue JWT) / `me`; `middleware/auth.js`
-  `protect` verifies the Bearer token and sets `req.user`.
+  `protect` verifies the Bearer token and sets `req.user`. **`register` also gives each new
+  account its own copy of the 100 starter words** (`data/starterWords.js`, shared with `seed.js`
+  — DRY), so every user's list is populated yet still independent (per-user CRUD).
 - `routes/words.js` uses `router.use(protect)`; every word controller filters by
   `owner: req.user._id` (create sets it; get/update/delete use `findOne({ _id, owner })` → 404 for
   another user's word). This prevents horizontal privilege escalation.
@@ -400,6 +449,9 @@ every request     →  Authorization: Bearer <token>  →  protect middleware  �
 - **`express-validator`** — edge validation + `trim` on auth and word inputs (in addition to the
   Mongoose schema). We deliberately do **not** `escape()` word fields (it would corrupt real
   vocabulary like "l'eau"); Vue escapes template output, covering display-side XSS.
+- **Search input is regex-escaped** — `?search=` is compiled into a `RegExp`, so
+  `getWords` escapes the regex metacharacters first. Without it, searching for a
+  character like `(` would throw a syntax error and return 500 instead of no results.
 - Ownership checks in every word controller prevent horizontal privilege escalation.
 
 ---
@@ -432,7 +484,8 @@ existing patterns (layered MVC back-end, Options-API views, the "Dictionary" des
 - **Stats** (`StatsView.vue`) — a quiz-performance panel (quizzes, average, streak, daily-goal
   bar, weak-words list) fetched in parallel with the category summary.
 - **Audio** (`utils/speak.js`) — Web Speech API wrapper mapping language → BCP-47 (`en-GB` /
-  `fr-FR` / `de-DE`); feature-detected, no backend, no external service.
+  `fr-FR` / `ja-JP`); feature-detected, no backend, no external service. Japanese is sent as
+  romaji, so pronunciation quality depends on the voice engine installed.
 - **Favorites** — star toggle + "Favorites only" filter in the word ledger, and a favorites
   deck in flashcards (`api/words.toggleFavorite`).
 - **Dark mode** — `stores/theme.js` (reactive, `localStorage`, sets `data-theme`); a dark token

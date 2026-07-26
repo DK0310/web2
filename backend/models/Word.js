@@ -1,20 +1,21 @@
 const mongoose = require('mongoose');
 
-// A vocabulary entry. The base lab system has 2 languages (english + french);
-// for the coursework we add a 3rd language (german) -- mark booster #3.
+// One vocabulary entry. Each word is stored in three languages and belongs to one user.
 const wordSchema = new mongoose.Schema(
   {
     english: { type: String, required: true, trim: true },
     french: { type: String, required: true, trim: true },
-    german: { type: String, required: true, trim: true }, // added 3rd language
+    // Japanese is kept as romaji (Latin letters) so it can be typed on any keyboard
+    // and searched the same way as the other two languages.
+    japanese: { type: String, required: true, trim: true },
     category: { type: String, trim: true, default: 'general' },
-    // Each word belongs to the user who created it (per-user word lists).
+    // Who created the word. Every query filters on this so users only see their own.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    // Quiz performance counters (Phase 6c) — updated when this word is answered in a quiz.
-    // accuracy = timesCorrect / timesSeen; drives the "practice my weak words" mode.
+    // Quiz counters. They go up each time the word is answered in a quiz, and
+    // timesCorrect / timesSeen gives the accuracy used by the weak words mode.
     timesSeen: { type: Number, default: 0 },
     timesCorrect: { type: Number, default: 0 },
-    // Whether the user has starred this word to focus on it (favorites filter + decks).
+    // True if the user has starred the word (used by the favorites filter and deck).
     favorite: { type: Boolean, default: false },
   },
   { timestamps: true }

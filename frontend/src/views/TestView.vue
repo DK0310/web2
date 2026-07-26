@@ -8,7 +8,11 @@
       You need at least 4 words to take the quiz. Add some on the Add Word page.
     </p>
 
-    <!-- 1) SETUP: choose the target language -->
+    <!--
+      The quiz has three stages and phase says which one is showing: setup while
+      you pick the options, playing during the questions, done at the end.
+      Stage 1, the options.
+    -->
     <div v-else-if="phase === 'setup'" class="quiz__setup">
       <p class="quiz__lead">
         Answer {{ quizLength }} multiple-choice questions. You'll see an English word and
@@ -42,7 +46,7 @@
         {{ starting ? 'Loading…' : 'Start quiz' }}
       </button>
 
-      <!-- Score history (persisted in the browser) -->
+      <!-- Past scores, kept in the browser so they survive a refresh. -->
       <div v-if="history.length" class="quiz__history">
         <h2 class="quiz__history-title">Recent scores</h2>
         <ul class="quiz__history-list">
@@ -56,14 +60,14 @@
       </div>
     </div>
 
-    <!-- 2) PLAYING: one question at a time -->
+    <!-- Stage 2, one question at a time. -->
     <div v-else-if="phase === 'playing'" class="quiz__play">
       <div class="quiz__meta">
         <span>Question {{ current + 1 }} / {{ questions.length }}</span>
         <span>Score: {{ score }}</span>
       </div>
 
-      <div class="quiz__card">
+      <div>
         <p class="quiz__hint">Category: {{ question.category }}</p>
         <p class="quiz__prompt">{{ question.prompt }}</p>
         <button
@@ -111,9 +115,9 @@
       </div>
     </div>
 
-    <!-- 3) DONE: final score -->
+    <!-- Stage 3, the final score. -->
     <div v-else-if="phase === 'done'" class="quiz__done">
-      <div class="quiz__card quiz__result">
+      <div class="quiz__result">
         <p class="quiz__score">{{ score }} / {{ questions.length }}</p>
         <p class="quiz__msg">{{ resultMessage }}</p>
         <p class="quiz__best">Best: {{ bestScore }} / {{ quizLength }}</p>
@@ -128,7 +132,9 @@ import api from '../api/words'
 import quizApi from '../api/quiz'
 import { speak, canSpeak } from '../utils/speak'
 
-// Fisher–Yates shuffle — returns a new shuffled array (does not mutate input).
+// Shuffles an array using the Fisher-Yates method: walk backwards through it and
+// swap each item with a random earlier one. It copies first so the original array
+// is left alone. Used for both the question order and the answer buttons.
 function shuffle(arr) {
   const a = [...arr]
   for (let i = a.length - 1; i > 0; i--) {
@@ -138,8 +144,8 @@ function shuffle(arr) {
   return a
 }
 
-const QUIZ_LENGTH = 10
-const HISTORY_KEY = 'vocab-quiz-history' // localStorage key for past scores
+const QUIZ_LENGTH = 10 // questions per quiz
+const HISTORY_KEY = 'vocab-quiz-history' // the name the scores are saved under
 
 export default {
   name: 'TestView',
@@ -149,24 +155,24 @@ export default {
       loading: true,
       error: '',
       quizLength: QUIZ_LENGTH,
-      // Quiz state machine: 'setup' → 'playing' → 'done'
+      // Which stage the quiz is at: setup, then playing, then done.
       phase: 'setup',
-      target: 'french', // language the player translates English into
+      target: 'french', // the language being translated into
       targets: [
         { value: 'french', label: 'French' },
-        { value: 'german', label: 'German' },
+        { value: 'japanese', label: 'Japanese' },
       ],
-      mode: 'all', // 'all' = random pool, 'weak' = practise my weakest words
-      starting: false, // loading guard while the weak-word pool is fetched
-      startError: '', // inline message if a quiz can't be started
-      questions: [], // precomputed list of { wordId, prompt, category, correct, options }
-      answers: [], // { wordId, correct } collected during play → POSTed at the end
-      current: 0,
+      mode: 'all', // 'all' uses every word, 'weak' only the badly known ones
+      starting: false, // true while the weak words are being fetched
+      startError: '', // shown if the quiz cannot be started
+      questions: [], // all the questions, worked out before the quiz begins
+      answers: [], // what was answered, sent to the server at the end
+      current: 0, // which question we are on
       score: 0,
-      answered: false, // has the player answered the current question?
-      selected: null, // the option the player clicked
+      answered: false, // true once this question has been answered
+      selected: null, // which button was clicked, so it can be marked red
       lastCorrect: false,
-      history: [], // past quiz results, newest first (persisted in localStorage)
+      history: [], // recent scores, newest first
     }
   },
   computed: {
@@ -177,11 +183,13 @@ export default {
       const t = this.targets.find((x) => x.value === this.target)
       return t ? t.label : this.target
     },
-    // Direction code stored with each quiz result: 'en-fr' or 'en-de'.
+    // A short code saved with the result so the Stats page knows which way round
+    // the quiz was.
     direction() {
-      return this.target === 'german' ? 'en-de' : 'en-fr'
+      return this.target === 'japanese' ? 'en-ja' : 'en-fr'
     },
-    // Whether this browser can do audio pronunciation (hides the Listen buttons if not).
+    // If the browser has no speech the Listen buttons are hidden instead of
+    // sitting there doing nothing.
     canSpeak() {
       return canSpeak()
     },
@@ -192,12 +200,11 @@ export default {
       if (pct >= 0.4) return 'Keep practising.'
       return 'Plenty of room to improve — try again!'
     },
-    // Best score among the saved history (for a "personal best" line).
+    // The highest score in the saved history, shown as a personal best.
     bestScore() {
       return this.history.reduce((max, h) => Math.max(max, h.score), 0)
     },
   },
-  // Load the word pool + past scores when the page opens.
   mounted() {
     this.fetchWords()
     this.loadHistory()
@@ -216,7 +223,8 @@ export default {
     },
     async start() {
       this.startError = ''
-      // Choose the prompt pool: all words, or the user's weakest words (from the API).
+      // Decide which words the questions come from. Weak mode asks the server,
+      // because only it knows how well each word has been answered before.
       let pool = this.words
       if (this.mode === 'weak') {
         this.starting = true
@@ -234,7 +242,16 @@ export default {
           return
         }
       }
-      this.questions = this.buildQuestions(pool)
+      // A word is no use as a question if it has no translation in the language
+      // being tested. Without this check the quiz would build questions where the
+      // answer and all the wrong options were empty, so you would see one blank
+      // button instead of four.
+      const usable = pool.filter((w) => w[this.target])
+      if (usable.length < 4) {
+        this.startError = `Not enough words with a ${this.targetLabel} translation to build a quiz — at least 4 are needed, found ${usable.length}.`
+        return
+      }
+      this.questions = this.buildQuestions(usable)
       this.answers = []
       this.current = 0
       this.score = 0
@@ -242,8 +259,9 @@ export default {
       this.selected = null
       this.phase = 'playing'
     },
-    // Build QUIZ_LENGTH questions from `pool`. Prompts are unique where possible; only
-    // repeat if the pool has fewer than QUIZ_LENGTH words.
+    // Makes the ten questions. Shuffling and taking the first ten means no word is
+    // asked twice. If there are fewer than ten words to choose from it has to
+    // repeat some, otherwise the quiz would be short.
     buildQuestions(pool) {
       let items = shuffle(pool)
       if (items.length >= QUIZ_LENGTH) {
@@ -255,41 +273,45 @@ export default {
       }
       return items.map((word) => this.buildQuestion(word))
     },
-    // One question: the English prompt + 4 options (1 correct + 3 distractors) in the target language.
-    // Distractors always come from the full word set so there are enough options even in weak mode.
+    // Builds one question: an English word plus four buttons, the right answer and
+    // three wrong ones. The wrong ones are taken from the full word list rather
+    // than the quiz pool, so weak mode still has enough to choose from.
     buildQuestion(word) {
       const correct = word[this.target]
-      // Distractors come from other words' translations, de-duplicated and minus the correct one.
+      // Wrong answers are other words' translations. The Set removes duplicates,
+      // and the filter drops blanks and anything equal to the right answer, which
+      // would otherwise show the correct word twice.
       const others = [
         ...new Set(this.words.filter((w) => w._id !== word._id).map((w) => w[this.target])),
       ].filter((v) => v && v !== correct)
       const distractors = shuffle(others).slice(0, 3)
       return {
-        wordId: word._id, // recorded per answer so the backend can update accuracy counters
+        wordId: word._id, // needed so the server knows which word was answered
         prompt: word.english,
         category: word.category,
         correct,
+        // Shuffled, or the answer would always be in the same place.
         options: shuffle([correct, ...distractors]),
       }
     },
     choose(opt) {
-      if (this.answered) return // ignore extra clicks once answered
+      if (this.answered) return // stops a second click changing the answer
       this.selected = opt
       this.answered = true
       this.lastCorrect = opt === this.question.correct
       if (this.lastCorrect) this.score++
-      // Record the outcome so the backend can update this word's accuracy counters.
+      // Kept in a list and sent off together at the end, rather than one request
+      // per question.
       this.answers.push({ wordId: this.question.wordId, correct: this.lastCorrect })
     },
-    // Speak the English prompt aloud (audio pronunciation).
     sayPrompt() {
       speak(this.question.prompt, 'english')
     },
-    // Speak the correct translation aloud in the target language.
     sayAnswer() {
       speak(this.question.correct, this.target)
     },
-    // Colour the option buttons after answering: green = correct, red = the wrong one picked.
+    // Decides the colour of each button once an answer has been given: the right
+    // one turns green, and the one that was picked turns red if it was wrong.
     optionClass(opt) {
       if (!this.answered) return ''
       if (opt === this.question.correct) return 'is-correct'
@@ -303,29 +325,32 @@ export default {
         this.selected = null
       } else {
         this.phase = 'done'
-        this.saveResult() // record the finished quiz in the local history
-        this.submitToBackend() // persist to the DB so the Stats page reflects it
+        this.saveResult() // save the score in the browser
+        this.submitToBackend() // and in the database, for the Stats page
       }
     },
-    // Send the finished quiz to the API (updates per-word accuracy + quiz stats).
-    // Non-fatal: if it fails, the local result still shows — Stats just misses this run.
+    // Sends the finished quiz to the server, which stores it and updates how well
+    // each word is known.
     async submitToBackend() {
       try {
         await quizApi.submitResult({ direction: this.direction, answers: this.answers })
       } catch (err) {
-        /* ignore — offline/again later; the localStorage history is the fallback */
+        // No message on purpose. The score is already on screen and saved in the
+        // browser, so interrupting with an error would be more annoying than
+        // useful. The only cost is that this one quiz misses off the Stats page.
       }
     },
     reset() {
       this.phase = 'setup'
     },
-    // --- Score history (localStorage) ---
+    // --- Saving scores in the browser ---
     loadHistory() {
       try {
         const raw = localStorage.getItem(HISTORY_KEY)
+        // Everything in localStorage is text, so it has to be parsed back.
         this.history = raw ? JSON.parse(raw) : []
       } catch (err) {
-        this.history = [] // corrupt/unavailable storage → start fresh
+        this.history = [] // if the saved data is unreadable, just start again
       }
     },
     saveResult() {
@@ -335,15 +360,16 @@ export default {
         targetLabel: this.targetLabel,
         at: Date.now(),
       }
-      // Newest first, keep the last 5.
+      // Put the new score at the front and keep only the five most recent.
       this.history = [entry, ...this.history].slice(0, 5)
       try {
         localStorage.setItem(HISTORY_KEY, JSON.stringify(this.history))
       } catch (err) {
-        /* ignore storage errors (e.g. private mode) */
+        // Storage can be turned off, for example in a private window. Not worth
+        // an error message, since the score is still on the screen.
       }
     },
-    // Rough "x min ago" label for a timestamp.
+    // Turns a saved timestamp into something readable like "5 min ago".
     timeAgo(ts) {
       const s = Math.round((Date.now() - ts) / 1000)
       if (s < 60) return 'just now'
@@ -391,7 +417,8 @@ export default {
   margin: 0 0 16px;
 }
 
-// "Listen" — a quiet sans text button (not an icon/emoji), underlined like a link.
+// The Listen button. It is a word rather than a speaker icon, so there is nothing
+// to guess at, and it is underlined so it reads as something you can click.
 .quiz__listen {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
@@ -413,13 +440,13 @@ export default {
     outline-offset: 2px;
   }
 }
-// In the feedback area the Listen control sits on its own line above the Next button.
+// After answering, the Listen button needs its own line above the Next button.
 .quiz__listen--block {
   display: inline-block;
   margin: 0 0 16px;
 }
 
-// --- Score history ---
+// --- Past scores ---
 .quiz__history {
   margin-top: 40px;
   border-top: 2px solid var(--rule-strong);
@@ -460,7 +487,7 @@ export default {
   color: var(--accent);
 }
 
-// --- Playing ---
+// --- The question screen ---
 .quiz__meta {
   display: flex;
   justify-content: space-between;
@@ -469,9 +496,6 @@ export default {
   padding-bottom: 12px;
   margin-bottom: 28px;
   border-bottom: 1px solid var(--rule);
-}
-.quiz__card {
-  // card-less: the word sits in space, no box
 }
 .quiz__hint {
   color: var(--muted);
@@ -518,7 +542,8 @@ export default {
   &:disabled {
     cursor: default;
   }
-  // Feedback states after answering (colour + these are paired with text feedback below)
+  // How the buttons look after answering. There is written feedback underneath as
+  // well, so the colour is never the only thing telling you the result.
   &.is-correct {
     background: var(--success-tint);
     border-color: var(--success);
@@ -546,7 +571,7 @@ export default {
   margin: 0 0 14px;
 }
 
-// --- Result ---
+// --- The score at the end ---
 .quiz__result {
   text-align: left;
 }

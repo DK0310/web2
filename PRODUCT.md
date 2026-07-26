@@ -6,7 +6,7 @@ product
 
 ## Users
 
-Language learners working through **English / French / German** vocabulary — a student
+Language learners working through **English / French / Japanese (romaji)** vocabulary — a student
 studying at a desk (or the COMP1842 assessor watching the demo). They are in a focused,
 self-directed task: build a personal word list, review it, and self-test. Sessions are
 short and repeated. The primary job on any screen is unambiguous — *manage words* (list /
@@ -19,9 +19,9 @@ camera**, and must read clearly on a shared screen / projector.
 
 ## Product Purpose
 
-A trilingual **vocabulary trainer**: full CRUD over word records (english, french, german,
+A trilingual **vocabulary trainer**: full CRUD over word records (english, french, japanese,
 category), server-side search across all three languages + category filter, a multiple-choice
-**quiz** (English → French/German, score + localStorage history), and a **stats** page
+**quiz** (English → French/Japanese, score + localStorage history), and a **stats** page
 (totals + per-category breakdown). Success = the four coursework mark-boosters are delivered
 in an interface that looks considered and distinctive rather than generic.
 
@@ -50,7 +50,7 @@ with space, understated in colour. Voice: clear, plain, unhurried.
 
 1. **Words are the hero.** The vocabulary is the content and the ornament. Let typography and
    the words themselves carry the page; chrome and decoration stay minimal.
-2. **Trilingual parity.** English, French and German are equals — equal legibility, equal
+2. **Trilingual parity.** English, French and Japanese are equals — equal legibility, equal
    visual weight, distinguished by clear labelling and restrained cues, never by one language
    "winning" the colour.
 3. **Quiet confidence.** Scholarly restraint over flourish. Nothing shouts. Hierarchy comes

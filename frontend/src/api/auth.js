@@ -1,6 +1,7 @@
 import http from './http'
 
-// Auth endpoints. Each returns the response data ({ token, user } or { user }).
+// The login and register calls. Register and login both come back with
+// { token, user }, and me() just gives { user }.
 export default {
   register(payload) {
     return http.post('/auth/register', payload).then((res) => res.data)

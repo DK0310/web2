@@ -1,28 +1,32 @@
-// Audio pronunciation helper (Phase 6c) — speaks a word aloud in the correct
-// language voice using the browser's built-in Web Speech API (no backend, no
-// external service). Used by the quiz and the flashcards page.
+// Says a word out loud using the browser's own speech feature. It is built into
+// the browser, so there is no backend code and no outside service involved.
+// The quiz and the flashcards page both use it.
 
-// Map our human-language field names to BCP-47 locale tags so the browser picks
-// an appropriate voice/accent.
+// The speech API wants a language code rather than a name, so this maps our field
+// names onto the right ones.
+// Japanese is stored as romaji, but asking for a Japanese voice still gives a
+// better rhythm than reading it as English would. How good it sounds depends on
+// which voices are installed on the computer.
 const LANG_TAGS = {
   english: 'en-GB',
   french: 'fr-FR',
-  german: 'de-DE',
+  japanese: 'ja-JP',
 }
 
-// True if this browser supports speech synthesis at all.
+// Not every browser has speech, so the pages call this first and hide the Listen
+// buttons if it comes back false.
 export function canSpeak() {
   return typeof window !== 'undefined' && 'speechSynthesis' in window
 }
 
-// Speak `text` in the given language ('english' | 'french' | 'german').
-// No-ops safely if speech synthesis is unavailable.
+// Speaks the text in one of the three languages. If speech is not available it
+// simply does nothing rather than throwing an error.
 export function speak(text, language) {
   if (!canSpeak() || !text) return
   const synth = window.speechSynthesis
-  synth.cancel() // stop anything already speaking so clicks feel responsive
+  synth.cancel() // stop whatever is already talking, so quick clicks feel responsive
   const utter = new SpeechSynthesisUtterance(text)
   utter.lang = LANG_TAGS[language] || 'en-GB'
-  utter.rate = 0.95 // a touch slower — this is for learning pronunciation
+  utter.rate = 0.95 // slightly slow, since the point is to hear the pronunciation
   synth.speak(utter)
 }

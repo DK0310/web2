@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
-// Connect to MongoDB using the URI from the environment (.env).
-// We keep this in its own module so server.js and seed.js can both reuse it.
+// Connects to MongoDB using the URI from .env.
+// It is in its own file so that server.js and seed.js can both use it.
 async function connectDB() {
   const uri = process.env.MONGODB_URI;
   if (!uri) {

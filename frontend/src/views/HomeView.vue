@@ -2,27 +2,45 @@
   <section class="home">
     <h1 class="home__title">Learn words in three languages.</h1>
     <p class="home__lead">
-      A small trilingual trainer for English, French and German. Keep your words in one
+      A small trilingual trainer for English, French and Japanese. Keep your words in one
       place, review them, and test yourself.
     </p>
+    <!--
+      The buttons depend on whether you are signed in. Before, they always pointed
+      at the word list, which just bounced a signed out visitor to the login page.
+    -->
     <div class="home__actions">
-      <router-link class="btn" :to="{ name: 'words' }">Browse words</router-link>
-      <router-link class="btn btn--secondary" :to="{ name: 'word-add' }">Add a word</router-link>
+      <template v-if="auth.isAuthenticated">
+        <router-link class="btn" :to="{ name: 'words' }">Browse words</router-link>
+        <router-link class="btn btn--secondary" :to="{ name: 'word-add' }">Add a word</router-link>
+      </template>
+      <template v-else>
+        <router-link class="btn" :to="{ name: 'login' }">Log in</router-link>
+        <router-link class="btn btn--secondary" :to="{ name: 'register' }">
+          Create an account
+        </router-link>
+      </template>
     </div>
 
-    <!-- A sample dictionary entry — the interface's motif, shown once. -->
+    <!-- An example of what one entry looks like in the app. -->
     <dl class="entry-card">
       <dt class="entry-card__word">hello</dt>
       <dd class="entry-card__line"><span class="entry-card__lang">fr</span>bonjour</dd>
-      <dd class="entry-card__line"><span class="entry-card__lang">de</span>hallo</dd>
+      <dd class="entry-card__line"><span class="entry-card__lang">ja</span>konnichiwa</dd>
     </dl>
   </section>
 </template>
 
 <script>
-// Landing page — a short intro, links into the app, and a sample dictionary entry.
+import { auth } from '../stores/auth'
+
+// The landing page. It explains what the app is and gives a way in. It is the one
+// page that works whether or not you are logged in.
 export default {
   name: 'HomeView',
+  data() {
+    return { auth } // the store, so the template can check if anyone is signed in
+  },
 }
 </script>
 
@@ -45,7 +63,7 @@ export default {
   margin-bottom: 56px;
 }
 
-// Sample entry — hairline-topped block, no box.
+// The example entry. A line above it instead of a border all the way round.
 .entry-card {
   margin: 0;
   padding-top: 22px;

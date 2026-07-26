@@ -1,18 +1,18 @@
 const mongoose = require('mongoose');
 
-// One finished quiz for one user (Phase 6c). This is the source of truth for the
-// Stats page's quiz metrics: history, average score, daily streak and daily goal.
-// Per-word accuracy lives on the Word counters instead (see models/Word.js).
+// One finished quiz belonging to one user. The Stats page works these out from
+// here: how many quizzes, the average score, the daily streak and the daily goal.
+// Accuracy for a single word is kept on the Word model instead.
 const quizResultSchema = new mongoose.Schema(
   {
-    // Who took the quiz — every query is scoped to this (per-user, like Word.owner).
+    // Who took the quiz. Queries filter on this, the same as Word.owner does.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    // Translation direction, e.g. 'en-fr' or 'en-de' (English → French / German).
+    // Which way round the quiz was, either 'en-fr' or 'en-ja'.
     direction: { type: String, required: true, trim: true },
-    score: { type: Number, required: true, min: 0 }, // number correct
-    total: { type: Number, required: true, min: 1 }, // number of questions
+    score: { type: Number, required: true, min: 0 }, // how many were right
+    total: { type: Number, required: true, min: 1 }, // how many questions there were
   },
-  { timestamps: true } // createdAt is the "when" used for streaks / daily goal
+  { timestamps: true } // createdAt is the date the streak calculation uses
 );
 
 module.exports = mongoose.model('QuizResult', quizResultSchema);

@@ -2,15 +2,16 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 
-// Apply the saved light/dark theme before the app mounts (sets data-theme on <html>).
+// Importing the theme store runs it, which puts the saved light or dark setting
+// on the <html> tag before anything is drawn, so the page does not flash.
 import './stores/theme'
 
-// Self-hosted fonts (bundled, no CDN) — Source Serif 4 for headwords/headings,
-// Inter for UI chrome. See DESIGN direction: editorial / dictionary.
+// The fonts are installed as packages and bundled with the app, so it does not
+// depend on a CDN. Source Serif is used for the words, Inter for everything else.
 import '@fontsource-variable/source-serif-4'
 import '@fontsource-variable/inter'
 
 import './assets/styles/main.scss'
 
-// Mount the app with the router installed.
+// Create the app, give it the router, and put it in the #app div in index.html.
 createApp(App).use(router).mount('#app')

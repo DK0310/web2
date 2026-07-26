@@ -1,38 +1,43 @@
-// =============================================================================
-// Global design tokens + base styles — "The Dictionary" editorial system.
-// Scholarly & precise: type-led, light & airy, one oxblood accent, hairline rules.
-// No blue, no cream, no gradients, no decorative icons. See PRODUCT.md.
-// Tokens are CSS custom properties so any scoped component <style> can use them.
-// =============================================================================
+// The colours, fonts and sizes for the whole app, plus the styles that more than
+// one page needs. They are CSS variables, so any component can use them with
+// var(--name) even though its own styles are scoped. Changing a value here
+// changes it everywhere, instead of hunting through every file.
+// The look is meant to feel like a printed dictionary. See DESIGN.md.
 
 :root {
-  // --- Colour (OKLCH). Light, neutral paper — deliberately NOT warm cream. ---
-  --paper: oklch(0.988 0.002 260); // page background: clean near-white, a hair cool
-  --surface: oklch(1 0 0); // raised fields (inputs) — pure white
-  --ink: oklch(0.26 0.012 55); // primary text: rich near-black, faint warmth (book ink)
-  --ink-soft: oklch(0.44 0.012 55); // secondary text / labels (AA on paper)
-  --muted: oklch(0.52 0.01 55); // tertiary / meta text (AA ≥4.5:1, incl. on hover rows)
-  --rule: oklch(0.9 0.004 60); // hairline dividers & borders
-  --rule-strong: oklch(0.8 0.006 60); // heavier ledger rules (under headers)
-  --row-hover: oklch(0.972 0.003 60); // ledger row hover tint
+  // --- Colours ---
+  // These are written in OKLCH rather than hex. It works in lightness, colour and
+  // hue, so making a matching darker shade is just a case of lowering the first
+  // number rather than guessing at hex codes.
+  --paper: oklch(0.988 0.002 260); // the page background, almost but not quite white
+  --surface: oklch(1 0 0); // pure white, for input boxes so they stand out
+  --ink: oklch(0.26 0.012 55); // main text, nearly black with a little warmth
+  --ink-soft: oklch(0.44 0.012 55); // labels and less important text
+  --muted: oklch(0.52 0.01 55); // small print, still dark enough to pass contrast
+  --rule: oklch(0.9 0.004 60); // thin dividing lines
+  --rule-strong: oklch(0.8 0.006 60); // heavier lines, e.g. under table headings
+  --row-hover: oklch(0.972 0.003 60); // the tint on a table row under the cursor
 
-  // Oxblood / reference-red — the single accent. Dictionary cloth & proof-marks.
+  // One accent colour only, a dark red like an old dictionary cover.
   --accent: oklch(0.44 0.13 25);
-  --accent-strong: oklch(0.37 0.13 25); // hover / pressed
-  --accent-tint: oklch(0.96 0.02 25); // faint wash for selected rows
-  --on-accent: oklch(0.99 0.004 60); // text on the accent fill
+  --accent-strong: oklch(0.37 0.13 25); // the darker version for hover
+  --accent-tint: oklch(0.96 0.02 25); // a very pale wash of it
+  --on-accent: oklch(0.99 0.004 60); // text written on top of the accent colour
 
-  // Semantic (quiz + destructive) — kept muted & always paired with text, never colour-only.
+  // Right and wrong in the quiz, and delete. There is always wording next to
+  // these, so nothing depends on being able to tell red from green.
   --success: oklch(0.46 0.1 150);
   --success-tint: oklch(0.95 0.03 150);
   --danger: oklch(0.5 0.16 27);
   --danger-tint: oklch(0.95 0.03 27);
 
-  // --- Type ---
+  // --- Fonts ---
+  // The names after the first are fallbacks, used if the font fails to load.
   --font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
   --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
-  // Fixed rem scale (product register: not fluid). ~1.2 ratio.
+  // A set scale of text sizes, so sizes are picked from a list instead of being
+  // made up each time. Each step is about 1.2 times the one before.
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: 1rem;
@@ -41,43 +46,42 @@
   --text-2xl: 1.875rem;
   --text-3xl: 2.5rem;
 
-  // --- Shape & rhythm ---
-  --radius: 3px; // crisp, not pill — editorial precision
-  --measure: 68ch; // prose line-length cap
+  // --- Shape and spacing ---
+  --radius: 3px; // only slightly rounded corners
+  --measure: 68ch; // how wide a paragraph is allowed to get before it is hard to read
 
-  // --- Motion ---
-  --ease: cubic-bezier(0.22, 1, 0.36, 1); // ease-out-quart
-  --dur: 180ms;
+  // --- Animation ---
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); // starts quickly then settles
+  --dur: 180ms; // long enough to notice, short enough not to be in the way
 }
 
-// =============================================================================
-// Dark theme — a night edition of "The Dictionary". Same scholarly identity:
-// warm near-black "paper", warm off-white ink, one oxblood accent (lightened so it
-// reads on the dark ground). Light stays the default; the theme store sets
-// data-theme="dark" on <html>. Only the colour tokens change — type/shape/motion
-// are shared. All pairings verified WCAG AA (see scratchpad contrast check).
-// =============================================================================
+// The dark theme. The theme store puts data-theme="dark" on the <html> tag, and
+// that makes this block apply and replace the colours above. Only the colours are
+// listed again: the fonts, sizes and timings are shared, so there is one copy.
+// The numbers in brackets are the contrast ratios against the background. WCAG AA
+// asks for at least 4.5 for normal text, so these all pass.
 :root[data-theme='dark'] {
-  --paper: oklch(0.2 0.008 70); // deep warm charcoal (book cloth), not pure black
-  --surface: oklch(0.25 0.008 70); // raised fields, a step lighter than paper
-  --ink: oklch(0.93 0.008 80); // warm off-white primary text (14.7:1 on paper)
-  --ink-soft: oklch(0.8 0.008 80); // secondary text / labels (9.7:1)
-  --muted: oklch(0.7 0.008 80); // meta / column headers (6.8:1, incl. hover rows)
-  --rule: oklch(0.34 0.006 70); // hairline dividers
-  --rule-strong: oklch(0.45 0.008 70); // header rules, input borders
-  --row-hover: oklch(0.24 0.008 70); // ledger row hover tint
+  --paper: oklch(0.2 0.008 70); // dark warm grey rather than pure black, easier to read
+  --surface: oklch(0.25 0.008 70); // input boxes, slightly lighter than the page
+  --ink: oklch(0.93 0.008 80); // main text (14.7:1)
+  --ink-soft: oklch(0.8 0.008 80); // labels (9.7:1)
+  --muted: oklch(0.7 0.008 80); // small print (6.8:1)
+  --rule: oklch(0.34 0.006 70);
+  --rule-strong: oklch(0.45 0.008 70);
+  --row-hover: oklch(0.24 0.008 70);
 
-  --accent: oklch(0.64 0.135 25); // oxblood, lightened for the dark ground (5.1:1 on paper)
-  --accent-strong: oklch(0.72 0.135 25); // hover / pressed (brightens on dark)
-  --accent-tint: oklch(0.3 0.03 25); // faint dark wash for selected rows
-  --on-accent: oklch(0.16 0.01 40); // dark text on the accent fill (5.4:1)
+  // The same red would be far too dark here, so it is lightened to suit.
+  --accent: oklch(0.64 0.135 25); // (5.1:1)
+  --accent-strong: oklch(0.72 0.135 25); // gets brighter on hover, not darker
+  --accent-tint: oklch(0.3 0.03 25);
+  --on-accent: oklch(0.16 0.01 40); // dark text on the red (5.4:1)
 
-  --success: oklch(0.72 0.12 150); // quiz correct (paired with text)
+  --success: oklch(0.72 0.12 150);
   --success-tint: oklch(0.3 0.04 150);
-  --danger: oklch(0.68 0.15 27); // destructive + quiz wrong (paired with text)
+  --danger: oklch(0.68 0.15 27);
   --danger-tint: oklch(0.3 0.05 27);
 
-  // Tell the browser to render form controls / scrollbars in their dark variants.
+  // Tells the browser to draw scrollbars and dropdowns in their dark versions too.
   color-scheme: dark;
 }
 
@@ -100,7 +104,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-// Headings are the serif voice — the "headwords" of the interface.
+// Headings use the serif font, like the words themselves do.
 h1,
 h2,
 h3 {
@@ -129,15 +133,17 @@ a {
   text-underline-offset: 2px;
 }
 
-// Page container.
+// Keeps every page the same width and centred, with room down the sides.
 .container {
   max-width: 860px;
   margin: 0 auto;
   padding: 40px 28px 72px;
 }
 
-// --- Buttons ------------------------------------------------------------------
-// Primary = solid oxblood; secondary = hairline outline; both crisp, sans, quiet.
+// --- Buttons ---
+// The main button is filled in, the secondary one is just an outline. They are
+// defined here rather than in each page, since nearly every page uses them.
+// focus-visible draws an outline for anyone tabbing through with the keyboard.
 .btn {
   display: inline-block;
   font-family: var(--font-sans);
@@ -195,7 +201,8 @@ a {
   }
 }
 
-// Quiet inline text action (table row actions) — a link-like button.
+// The small Edit and Delete text in the table rows. Buttons there would be far
+// too loud with one on every line, so they are styled to look like links.
 .action {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
@@ -220,7 +227,9 @@ a {
   }
 }
 
-// --- Form fields (shared by Add/Edit; restyled to editorial hairline inputs) --
+// --- Forms ---
+// Used by the word form and both login pages, so it lives here rather than being
+// written out three times.
 .form {
   border: none;
   padding: 0;
@@ -235,6 +244,11 @@ a {
       font-size: var(--text-sm);
       font-weight: 500;
       color: var(--ink-soft);
+    }
+    // The lighter note inside a label, like the "(romaji)" after Japanese.
+    .form__hint {
+      font-weight: 400;
+      color: var(--muted);
     }
     input {
       width: 100%;
@@ -262,7 +276,9 @@ a {
   }
 }
 
-// --- Status helpers ---
+// --- Messages ---
+// Every page shows loading, empty and error states, so the classes for them are
+// shared instead of being repeated in each one.
 .error {
   color: var(--danger);
 }
@@ -271,6 +287,8 @@ a {
   color: var(--muted);
 }
 
+// If someone has asked their computer for less animation, turn all of it off
+// across the whole app. !important is needed to beat the individual rules.
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.001ms !important;

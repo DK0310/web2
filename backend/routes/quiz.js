@@ -5,11 +5,11 @@ const ctrl = require('../controllers/quizController');
 const { protect } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 
-// Every quiz route requires a logged-in user; controllers scope data to req.user.
+// All the quiz routes need a login token, the same as the word routes.
 router.use(protect);
 
-// Validation for a submitted quiz result. `answers` is a non-empty array of
-// { wordId, correct } — score/total are derived server-side from it.
+// Checks on a submitted quiz. answers has to be a list of { wordId, correct }.
+// The score is not accepted from the browser, it is worked out on the server.
 const resultRules = [
   body('direction').trim().notEmpty().withMessage('Direction is required.'),
   body('answers').isArray({ min: 1 }).withMessage('At least one answer is required.'),

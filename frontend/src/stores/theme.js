@@ -1,18 +1,18 @@
 import { reactive } from 'vue'
 
-// Simple reactive theme store — no Pinia (matches the project's "simple state").
-// Light is the default; the user can opt into dark, and the choice is remembered
-// in localStorage. The active theme is expressed as data-theme on <html>, which the
-// dark token block in main.scss keys off. See DESIGN.md.
+// Remembers whether the user wants the light or dark theme. Built the same way as
+// the auth store: a reactive object plus localStorage so the choice survives a
+// refresh. Light is the default if nothing has been chosen.
 const THEME_KEY = 'vocab-theme'
 
-// Apply the chosen theme to the document root so the CSS tokens switch.
+// Sets data-theme="light" or "dark" on the <html> tag. main.scss has a block of
+// colours for the dark case, so changing this attribute swaps the whole palette
+// without any component needing to know about it.
 function apply(mode) {
   document.documentElement.dataset.theme = mode
 }
 
 export const theme = reactive({
-  // Default to light unless the user previously chose dark.
   mode: localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light',
 
   get isDark() {
@@ -30,5 +30,6 @@ export const theme = reactive({
   },
 })
 
-// Apply immediately on load so the saved theme is active before the first paint.
+// Runs as soon as this file is imported (main.js imports it first), so the saved
+// theme is already on the page before the first thing is drawn.
 apply(theme.mode)

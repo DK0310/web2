@@ -10,7 +10,8 @@
     </p>
 
     <template v-else>
-      <!-- Deck controls: which language shows on the front, favourites-only, shuffle -->
+      <!-- Choose the language on the front, whether to use only starred words,
+           and reshuffle the pack. -->
       <div class="cards__controls">
         <div class="cards__group">
           <span class="cards__label">Front side:</span>
@@ -40,7 +41,7 @@
         </div>
       </div>
 
-      <!-- Empty favourites deck -->
+      <!-- There are words, but none of them are starred. -->
       <p v-if="deck.length === 0" class="empty">
         No starred words yet — star a word to build a favorites deck.
       </p>
@@ -48,7 +49,11 @@
       <template v-else>
         <p class="cards__meta">Card {{ index + 1 }} / {{ deck.length }}</p>
 
-        <!-- The flashcard. Click / Space / Enter flips it; ← → move through the deck. -->
+        <!--
+          The card. Clicking it flips it over, and so do Space and Enter, so it
+          can be used without a mouse. role and tabindex are needed because this
+          is a div rather than a real button.
+        -->
         <div
           class="fc"
           :class="{ 'is-flipped': flipped }"
@@ -61,7 +66,7 @@
           @keydown.enter.prevent="flip"
         >
           <div class="fc__inner">
-            <!-- Front: the prompt word in the chosen language -->
+            <!-- The front, showing just the one word you are trying to recall. -->
             <div class="fc__face fc__front">
               <span class="fc__lang">{{ frontLabel }}</span>
               <p class="fc__word">{{ card[front] }}</p>
@@ -77,7 +82,7 @@
               <span class="fc__hint">Click or press Space to reveal</span>
             </div>
 
-            <!-- Back: the other two languages -->
+            <!-- The back, showing the other two languages. -->
             <div class="fc__face fc__back">
               <ul class="fc__translations">
                 <li v-for="l in backLangs" :key="l.key" class="fc__translation">
@@ -98,7 +103,7 @@
           </div>
         </div>
 
-        <!-- Navigation + star -->
+        <!-- Move through the pack, and star the word being looked at. -->
         <div class="cards__nav">
           <button class="btn btn--secondary" :disabled="index === 0" @click="prev">Previous</button>
           <button
@@ -115,6 +120,9 @@
             Next
           </button>
         </div>
+
+        <!-- Only appears if starring failed to save. -->
+        <p v-if="starError" class="error cards__starerror">{{ starError }}</p>
       </template>
     </template>
   </section>
@@ -124,14 +132,15 @@
 import api from '../api/words'
 import { speak, canSpeak } from '../utils/speak'
 
-// The three human languages, in display order (labels for the UI).
+// The three languages in the order they are shown. Written once here so the
+// buttons and the back of the card stay in step.
 const LANGS = [
   { key: 'english', label: 'English' },
   { key: 'french', label: 'French' },
-  { key: 'german', label: 'German' },
+  { key: 'japanese', label: 'Japanese' },
 ]
 
-// Fisher–Yates shuffle — returns a new array (does not mutate the input).
+// Same shuffle as the quiz page uses, to put the pack in a random order.
 function shuffle(arr) {
   const a = [...arr]
   for (let i = a.length - 1; i > 0; i--) {
@@ -141,20 +150,21 @@ function shuffle(arr) {
   return a
 }
 
-// Self-paced study page: flip through the vocabulary one card at a time (Phase 6c).
+// Self-paced study page: flip through the vocabulary one card at a time.
 export default {
   name: 'FlashcardView',
   data() {
     return {
-      words: [], // all of the user's words (fetched once)
-      deck: [], // the current ordered/filtered set being studied
-      index: 0, // position in the deck
-      flipped: false, // is the current card showing its back?
-      front: 'english', // which language shows on the front
-      favoritesOnly: false, // restrict the deck to starred words
+      words: [], // every word the user has, fetched once when the page opens
+      deck: [], // the shuffled pack actually being studied
+      index: 0, // which card is on screen
+      flipped: false, // true when the back is showing
+      front: 'english', // the language on the front of the cards
+      favoritesOnly: false, // build the pack from starred words only
       langs: LANGS,
       loading: true,
       error: '',
+      starError: '', // shown if starring a word fails to save
     }
   },
   computed: {
@@ -165,7 +175,7 @@ export default {
       const l = LANGS.find((x) => x.key === this.front)
       return l ? l.label : this.front
     },
-    // The two languages shown on the back (everything except the front language).
+    // Whatever is not on the front goes on the back.
     backLangs() {
       return LANGS.filter((l) => l.key !== this.front)
     },
@@ -175,9 +185,12 @@ export default {
   },
   mounted() {
     this.fetchWords()
-    // Arrow keys move through the deck (Space/Enter flip is handled on the card).
+    // The arrow keys are listened for on the whole window, so they work without
+    // having to click the card first.
     window.addEventListener('keydown', this.onKey)
   },
+  // The listener has to be taken off again when leaving the page, or it would
+  // keep running on every other page too.
   beforeUnmount() {
     window.removeEventListener('keydown', this.onKey)
   },
@@ -194,7 +207,8 @@ export default {
         this.loading = false
       }
     },
-    // Build the study deck from the current filters, shuffled for variety.
+    // Makes the pack from whichever words are wanted, in a random order. It is
+    // called again whenever the filter changes or Shuffle is pressed.
     buildDeck() {
       const pool = this.favoritesOnly ? this.words.filter((w) => w.favorite) : this.words
       this.deck = shuffle(pool)
@@ -203,7 +217,9 @@ export default {
     },
     setFront(key) {
       this.front = key
-      this.flipped = false // start each new front side face-up
+      // Turn the card back over, otherwise swapping the language while looking at
+      // the answer would give the next word away.
+      this.flipped = false
     },
     toggleFavoritesOnly() {
       this.favoritesOnly = !this.favoritesOnly
@@ -230,24 +246,31 @@ export default {
     say(text, language) {
       speak(text, language)
     },
-    // Star / unstar the current word (persists via PUT; keeps the local copy in sync).
+    // Stars or unstars the word on screen. Works the same way as the star on the
+    // word list page.
     async toggleStar() {
       const word = this.card
       const next = !word.favorite
+      this.starError = ''
       try {
         await api.toggleFavorite(word._id, next)
-        word.favorite = next // reflect immediately; also updates the master list entry
-        // If we're viewing a favorites-only deck and just unstarred, drop it from the deck.
+        // The card objects in the pack are the same objects as in words, so this
+        // one line updates both.
+        word.favorite = next
+        // A word that has just been unstarred does not belong in a starred pack,
+        // so take it out and make sure the index is still pointing at a real card.
         if (this.favoritesOnly && !next) {
           this.deck.splice(this.index, 1)
           if (this.index >= this.deck.length) this.index = Math.max(0, this.deck.length - 1)
           this.flipped = false
         }
       } catch (err) {
-        /* ignore — a failed star just leaves the previous state */
+        // Say so rather than failing silently, otherwise the star would look like
+        // it simply did not work.
+        this.starError = 'Could not save that star. Please try again.'
       }
     },
-    // Keyboard navigation across the deck.
+    // Left and right arrows move through the pack.
     onKey(e) {
       if (this.loading || this.deck.length === 0) return
       if (e.key === 'ArrowRight') {
@@ -267,7 +290,7 @@ export default {
   max-width: 560px;
 }
 
-// --- Controls ---
+// --- The row of options above the card ---
 .cards__controls {
   display: flex;
   flex-wrap: wrap;
@@ -297,7 +320,10 @@ export default {
   margin: 0 0 18px;
 }
 
-// --- Flip card ---
+// --- The card itself ---
+// The flip is done in 3D: the two faces sit on top of each other, the back is
+// pre-rotated, and turning the container 180 degrees swaps which one you see.
+// backface-visibility hides whichever face is pointing away.
 .fc {
   perspective: 1400px;
   cursor: pointer;
@@ -356,7 +382,7 @@ export default {
   margin-top: 4px;
 }
 
-// Back: the two translations, stacked as dictionary-style rows.
+// The two translations on the back, one per line.
 .fc__translations {
   list-style: none;
   margin: 0;
@@ -380,7 +406,7 @@ export default {
   color: var(--ink);
 }
 
-// Quiet "Listen" text button (no icon/emoji) — shared look with the quiz.
+// The Listen button, styled to match the one on the quiz page.
 .fc__listen {
   font-family: var(--font-sans);
   font-size: var(--text-xs);
@@ -402,7 +428,7 @@ export default {
   }
 }
 
-// --- Navigation row ---
+// --- The row of buttons under the card ---
 .cards__nav {
   display: flex;
   align-items: center;
@@ -410,7 +436,13 @@ export default {
   gap: 16px;
   margin-top: 26px;
 }
-// Star toggle: text label (filled/hollow star drawn in ::before), never colour-only.
+.cards__starerror {
+  margin: 14px 0 0;
+  font-size: var(--text-sm);
+}
+
+// The star button, the same idea as the one on the word list: the wording changes
+// as well as the colour, so it does not rely on colour alone.
 .cards__star {
   font-family: var(--font-sans);
   font-size: var(--text-sm);
@@ -422,7 +454,7 @@ export default {
   transition: color var(--dur) var(--ease);
 
   &::before {
-    content: '\2606'; // ☆ hollow star
+    content: '\2606'; // an empty star
     margin-right: 6px;
   }
   &.is-on {
@@ -430,7 +462,7 @@ export default {
     font-weight: 600;
   }
   &.is-on::before {
-    content: '\2605'; // ★ filled star
+    content: '\2605'; // a filled in star
   }
   &:hover {
     color: var(--accent);
@@ -442,6 +474,8 @@ export default {
   }
 }
 
+// Some people set their computer to reduce animation, often because movement
+// makes them feel unwell. The card still flips, it just does not spin.
 @media (prefers-reduced-motion: reduce) {
   .fc__inner {
     transition: none;

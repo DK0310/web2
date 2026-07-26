@@ -5,55 +5,41 @@
     <p v-if="loading" class="muted">Loading…</p>
     <p v-else-if="loadError" class="error">{{ loadError }}</p>
 
-    <form v-else class="form" @submit.prevent="submit">
-      <div class="form__field">
-        <label for="english">English</label>
-        <input id="english" v-model.trim="form.english" type="text" required />
-      </div>
-      <div class="form__field">
-        <label for="french">French</label>
-        <input id="french" v-model.trim="form.french" type="text" required />
-      </div>
-      <div class="form__field">
-        <label for="german">German</label>
-        <input id="german" v-model.trim="form.german" type="text" required />
-      </div>
-      <div class="form__field">
-        <label for="category">Category</label>
-        <input id="category" v-model.trim="form.category" type="text" placeholder="general" />
-      </div>
-
-      <p v-if="error" class="error">{{ error }}</p>
-
-      <div class="form__actions">
-        <button class="btn" type="submit" :disabled="saving">
-          {{ saving ? 'Saving…' : 'Save changes' }}
-        </button>
-        <router-link class="btn btn--secondary" :to="{ name: 'words' }">Cancel</router-link>
-      </div>
-    </form>
+    <WordForm
+      v-else
+      :initial="word"
+      :saving="saving"
+      :error="error"
+      submit-label="Save changes"
+      @submit="submit"
+    />
   </section>
 </template>
 
 <script>
 import api from '../api/words'
+import WordForm from '../components/WordForm.vue'
 
 export default {
   name: 'EditWordView',
-  // The :id from the URL is passed in as a prop (router has props: true).
+  components: { WordForm },
+  // The id comes from the URL. The router is set to props: true, so it arrives
+  // here as an ordinary prop.
   props: {
     id: { type: String, required: true },
   },
   data() {
     return {
-      form: { english: '', french: '', german: '', category: '' },
+      // Starts empty and is replaced once the word has been fetched. WordForm
+      // watches it and fills the boxes in when it changes.
+      word: { english: '', french: '', japanese: '', category: '' },
       loading: true,
       loadError: '',
       saving: false,
       error: '',
     }
   },
-  // Load the existing word and pre-fill the form.
+  // mounted runs once the page is on screen, which is when the word is fetched.
   mounted() {
     this.fetchWord()
   },
@@ -61,24 +47,28 @@ export default {
     async fetchWord() {
       try {
         const w = await api.get(this.id)
-        this.form = {
+        this.word = {
           english: w.english,
           french: w.french,
-          german: w.german,
+          japanese: w.japanese,
           category: w.category,
         }
       } catch (err) {
+        // Either the id is wrong or the word belongs to somebody else. The API
+        // returns 404 in both cases, so there is one message for both.
         this.loadError = 'Word not found.'
       } finally {
+        // finally runs whether it worked or not, so the spinner always stops.
         this.loading = false
       }
     },
-    async submit() {
+    // Runs when WordForm sends its values up, the same as on the Add page.
+    async submit(form) {
       this.saving = true
       this.error = ''
       try {
-        const payload = { ...this.form }
-        if (!payload.category) delete payload.category
+        const payload = { ...form }
+        if (!payload.category) delete payload.category // fall back to the default
         await api.update(this.id, payload)
         this.$router.push({ name: 'words' })
       } catch (err) {

@@ -11,9 +11,9 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const app = express();
 
 // Middleware
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })); // secure HTTP headers
-app.use(cors());              // allow the Vue dev server (different port) to call the API
-app.use(express.json());     // parse JSON request bodies
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })); // sets secure HTTP headers
+app.use(cors()); // lets the Vue dev server (a different port) call this API
+app.use(express.json()); // reads JSON request bodies
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -21,11 +21,11 @@ app.use('/api/words', wordRoutes);
 app.use('/api/quiz', quizRoutes);
 app.get('/', (req, res) => res.json({ message: 'Vocab API running' }));
 
-// 404 + centralized error handling — must be registered LAST, after the routes.
+// These two go last, after the routes, or they would catch every request.
 app.use(notFound);
 app.use(errorHandler);
 
-// Start the server only after the DB is connected
+// Only start listening once MongoDB is connected.
 const PORT = process.env.PORT || 3000;
 connectDB().then(() => {
   app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
